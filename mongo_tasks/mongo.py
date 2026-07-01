@@ -205,8 +205,8 @@ def run_optimization_exp(db: Database):
 
 if __name__ == "__main__":
     db_instance = get_database()
-    # seed_database(db_instance)
-    # show_aggregated_report(db_instance)
+    seed_database(db_instance)
+    show_aggregated_report(db_instance)
     run_optimization_exp(db_instance)
 
 
