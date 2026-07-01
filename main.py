@@ -6,11 +6,11 @@ from pymongo.database import Database
 
 
 def get_database():
-    connection_string = os.getenv("DBPASSWORD")
-    if not connection_string:
+    db_password = os.getenv("DBPASSWORD")
+    if not db_password:
         raise ValueError("Where is your pass? Check .env")
 
-    client = MongoClient(connection_string)
+    client = MongoClient(f"mongodb+srv://vkatsel_db_admin:{db_password}@bookstorearchium.hynyi6w.mongodb.net/?appName=BookstoreArchium")
     return client.bookstore
 
 def seed_database(db: Database):
@@ -125,9 +125,93 @@ def perform_crud_ops(db: Database):
 
     print("=" * 50)
 
+def show_aggregated_report(db: Database):
+    collection = db.books
+
+    print("\n" + "=" * 50)
+    print("REPORT ")
+    print("=" * 50)
+
+    print("1. Average price by category")
+    pipe_avg_price = [
+        {
+            "$group": {
+                "_id":"$category",
+                "average_price":{"$avg": "$price"},
+                "count": {"$sum": 1},
+                "average_rating":{"$avg":"$rating"}
+            }
+        }
+    ]
+
+    for res in collection.aggregate(pipe_avg_price):
+        print(f"Категорія: {res['_id']}")
+        print(f"  - Кількість екземплярів: {res['count']}")
+        print(f"  - Середня вартість:      ${res['average_price']:.2f}")
+        print(f"  - Середній рейтинг:      {res['average_rating']:.1f}\n")
+
+    pipe_top_expensive = [
+        {"$sort" : {"price": -1}},
+        {"$limit":5},
+        {"$project": {"_id": 0, "title": 1, "price": 1}}
+    ]
+
+    for res in collection.aggregate(pipe_top_expensive):
+        print(f"{res['title']} => ${res['price']}")
+
+def run_optimization_exp(db: Database):
+    collection = db.books
+
+    query = {"category": "Programming", "published_year": {"$gte": 2020}}
+
+    print("\n" + "=" * 50)
+    print("Optimization Report")
+    print("=" * 50)
+
+    print("\nQuery without index")
+
+    explain_before = db.command(
+        "explain",
+        {"find": "books", "filter": query},
+        verbosity="executionStats"
+    )
+
+    stats_before = explain_before["executionStats"]
+    stage_before = stats_before["executionStages"]["stage"]
+
+    print(f"Exec time: {stats_before['executionTimeMillis']} ms")
+    print(f"Total docs scanned: {stats_before['totalDocsExamined']}")
+    print(f"Scan type: {stage_before}")
+
+    print("\nCreating index...")
+    collection.create_index([("category", 1), ("published_year", 1)])
+
+    print("\nQuery after index")
+
+    explain_after = db.command(
+        "explain",
+        {"find": "books", "filter": query},
+        verbosity="executionStats"
+    )
+
+    stats_after = explain_after["executionStats"]
+    stage_after_main = stats_after["executionStages"]["stage"]
+    stage_after_child = stats_after["executionStages"].get("inputStage", {}).get("stage", "N/A")
+
+    print(f"Exec time: {stats_after['executionTimeMillis']} ms")
+    print(f"Total docs scanned: {stats_after['totalDocsExamined']}")
+    print(f"Scan Type: {stage_after_main} => {stage_after_child}")
+
+
 if __name__ == "__main__":
     db_instance = get_database()
-    seed_database(db_instance)
+    # seed_database(db_instance)
+    # show_aggregated_report(db_instance)
+    run_optimization_exp(db_instance)
+
+
+
+
 
 
 
